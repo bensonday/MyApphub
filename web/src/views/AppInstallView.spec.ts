@@ -66,6 +66,7 @@ async function render() {
 }
 
 beforeEach(async () => {
+  window.location.hash = ''
   mocks.getConfig.mockReset()
   mocks.getApp.mockReset()
   mocks.access.mockReset()
@@ -74,6 +75,18 @@ beforeEach(async () => {
 })
 
 describe('App install page API states', () => {
+  it('unlocks a protected app using the token in a share link', async () => {
+    window.location.hash = '#access=signed-token'
+    mocks.getApp.mockResolvedValue({ ...response, app: { ...app, passwordProtected: true } })
+    mocks.access.mockResolvedValue({ downloadUrl: '#demo-download', releaseNotes: 'Updated', expiresAt: '2099-01-01T00:00:00Z' })
+    const wrapper = await render()
+    await flushPromises()
+    expect(mocks.access).toHaveBeenCalledWith('whatsapp', '', 'android', 'signed-token')
+    expect(wrapper.find('.password-panel').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Updated')
+    wrapper.unmount()
+  })
+
   it('requests a fresh access token for every install click', async () => {
     mocks.getApp.mockResolvedValue(response)
     mocks.access.mockResolvedValue({ downloadUrl: '#demo-download', expiresAt: '2099-01-01T00:00:00Z' })
@@ -87,7 +100,7 @@ describe('App install page API states', () => {
     wrapper.unmount()
   })
 
-  it('updates the page title when the configured project name loads', async () => {
+  it('uses the app name and version as the page title', async () => {
     mocks.getConfig.mockResolvedValue({ projectName: '团队应用中心' })
     await loadProjectBrand()
     mocks.getApp.mockResolvedValue(response)
@@ -95,7 +108,7 @@ describe('App install page API states', () => {
 
     const wrapper = await render()
     await flushPromises()
-    expect(document.title).toBe('WhatsApp · 团队应用中心')
+    expect(document.title).toBe('WhatsApp（1.0.0.1）')
     wrapper.unmount()
   })
 
@@ -126,7 +139,7 @@ describe('App install page API states', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('iOS')
-    expect(mocks.access).toHaveBeenLastCalledWith('whatsapp', '', 'ios')
+    expect(mocks.access).toHaveBeenLastCalledWith('whatsapp', '', 'ios', '')
     expect(mocks.getApp).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })

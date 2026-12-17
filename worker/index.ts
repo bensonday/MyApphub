@@ -1,9 +1,10 @@
 import { isAdmin, login, logout, requireAdmin } from './auth'
 import { bodyJSON, fail, json, securityHeaders, text, tokenSecret, validSlug } from './common'
-import { appBySlug, deleteApp, deleteVersion, listApps, promote, restoreApp, restoreVersion, trash, updatePassword } from './data'
+import { appBySlug, deleteApp, deleteVersion, listApps, promote, restoreApp, restoreVersion, shareAccess, trash, updatePassword } from './data'
 import { access, download, icon, manifest, publicApp } from './public'
 import { abortUpload, beginUpload, finishUpload, setVariantIcon, uploadIcon, uploadPart } from './upload'
 import { callback, createSession, deleteResult, getProfile, getResult } from './udid'
+import { appSharePage } from './share'
 import type { Env, UploadRow, VersionRow } from './types'
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -12,6 +13,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   const method = request.method
   if (path === '/api/public/config' && method === 'GET') return json({ projectName: env.APPHUB_PROJECT_NAME || 'MyApphub' }, 200, { 'Cache-Control': 'public, max-age=300' })
   if (path === '/healthz' && method === 'GET') return json({ ok: true })
+  const appPageMatch = /^\/app\/([a-z0-9-]+)\/?$/.exec(path)
+  if (appPageMatch && validSlug(appPageMatch[1]) && (method === 'GET' || method === 'HEAD'))
+    return appSharePage(request, env, appPageMatch[1])
   if (!env.APPHUB_TOKEN || new TextEncoder().encode(env.APPHUB_TOKEN).length < 32 ||
       new TextEncoder().encode(tokenSecret(env)).length < 32 || env.APPHUB_TOKEN === tokenSecret(env))
     return fail(503, 'not_configured', 'Service secrets are not configured')
@@ -65,6 +69,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         if (body instanceof Response) return body
         return updatePassword(env, slug, typeof body.password === 'string' ? body.password : '')
       }
+      if (suffix === 'share' && method === 'POST') return shareAccess(env, slug)
       if (!suffix && method === 'DELETE') return deleteApp(env, slug)
       if (suffix === 'restore' && method === 'POST') return restoreApp(env, slug)
       const variantIcon = /^(ios|android)\/icon$/.exec(suffix)

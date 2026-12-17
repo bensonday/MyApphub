@@ -29,10 +29,16 @@ export async function access(request: Request, env: Env, slug: string): Promise<
   if (!release) return fail(404, 'not_found', 'App or current version not found')
   const { app, variant, version } = release
   if (app.password_hash) {
-    const retry = await rateLimit(env, `password:${clientIP(request)}:${slug}`, 5, 600)
-    if (retry) return fail(429, 'rate_limited', 'Try again later', { 'Retry-After': String(retry) })
-    if (!await verifyPassword(typeof body.password === 'string' ? body.password : '', app.password_hash)) return fail(401, 'invalid_password', 'Invalid password')
-    await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(`password:${clientIP(request)}:${slug}`).run()
+    const shareToken = typeof body.shareToken === 'string' ? body.shareToken : ''
+    const claims = shareToken ? await verifyClaims(tokenSecret(env), shareToken) : null
+    const shared = claims?.purpose === 'share' && claims.slug === slug && claims.passwordVersion === app.password_version
+    if (!shared) {
+      if (shareToken) return fail(401, 'invalid_share_link', 'Share link is invalid or expired')
+      const retry = await rateLimit(env, `password:${clientIP(request)}:${slug}`, 5, 600)
+      if (retry) return fail(429, 'rate_limited', 'Try again later', { 'Retry-After': String(retry) })
+      if (!await verifyPassword(typeof body.password === 'string' ? body.password : '', app.password_hash)) return fail(401, 'invalid_password', 'Invalid password')
+      await env.DB.prepare('DELETE FROM rate_limits WHERE key = ?').bind(`password:${clientIP(request)}:${slug}`).run()
+    }
   }
   const origin = publicOrigin(request, env)
   const claims = { slug, platform: variant.platform, versionId: version.id, passwordVersion: app.password_version }

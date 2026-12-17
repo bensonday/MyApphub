@@ -61,7 +61,7 @@ export const api = {
 	const query = platform ? `?platform=${encodeURIComponent(platform)}` : ''
 	return request(`/api/public/apps/${encodeURIComponent(slug)}${query}`)
   },
-  async access(slug: string, password = '', platform?: Platform): Promise<AccessResponse> {
+  async access(slug: string, password = '', platform?: Platform, shareToken = ''): Promise<AccessResponse> {
     if (demoEnabled && demoApps[slug]) {
       if (demoApps[slug].app.passwordProtected && password !== 'demo2026') throw new ApiError(401, 'invalid_password', 'Invalid password')
 	  return demoAccess(slug, platform)
@@ -69,7 +69,7 @@ export const api = {
     return request(`/api/public/apps/${encodeURIComponent(slug)}/access`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-	  body: JSON.stringify({ password, platform }),
+	  body: JSON.stringify({ password, platform, shareToken }),
     })
   },
   createUdidSession: () => request<UdidSessionResponse>('/api/udid/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),

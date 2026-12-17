@@ -233,7 +233,10 @@ func (p *Parser) parseAPK(ctx context.Context, packagePath string, entries []*zi
 		return Result{}, err
 	}
 	signature, err := p.Runner.Run(ctx, signer, "verify", "--verbose", "--print-certs", packagePath)
-	if err != nil || !strings.Contains(string(signature), "Verifies") {
+	if err != nil {
+		return Result{}, fmt.Errorf("APK signature verification failed: %w", err)
+	}
+	if !strings.Contains(string(signature), "Verifies") {
 		return Result{}, errors.New("APK signature verification failed")
 	}
 	command := func(args ...string) string {

@@ -1,5 +1,5 @@
-import { fail, json, nowISO, validSlug } from './common'
-import { hashPassword } from './auth'
+import { fail, json, nowISO, tokenSecret, validSlug } from './common'
+import { hashPassword, signClaims } from './auth'
 import type { AppRow, Env, Platform, VariantRow, VersionRow } from './types'
 
 const platformOk = (value: string): value is Platform => value === 'ios' || value === 'android'
@@ -78,12 +78,25 @@ export async function resolveRelease(env: Env, slug: string, platform: string | 
 export async function updatePassword(env: Env, slug: string, password: string): Promise<Response> {
   const app = await appBySlug(env, slug)
   if (!app) return fail(404, 'not_found', 'App not found')
+  if (password && (password.length < 8 || password.length > 256))
+    return fail(400, 'invalid_password', 'Password must contain 8 to 256 characters')
   let hash: string | null = null
   try { if (password) hash = await hashPassword(password) }
-  catch { return fail(400, 'invalid_password', 'Password must contain 8 to 256 characters') }
+  catch (error) {
+    console.error('password hashing failed', error instanceof Error ? error.message : 'unknown error')
+    return fail(500, 'password_hash_failed', 'Could not set password')
+  }
   await env.DB.prepare('UPDATE apps SET password_hash = ?, password_version = password_version + 1, updated_at = ? WHERE slug = ?')
     .bind(hash, nowISO(), slug).run()
   return json({ app: publicApp({ ...app, password_hash: hash }, (await variants(env, slug))[0]) })
+}
+
+export async function shareAccess(env: Env, slug: string): Promise<Response> {
+  const app = await appBySlug(env, slug)
+  if (!app) return fail(404, 'not_found', 'App not found')
+  if (!app.password_hash) return fail(409, 'not_password_protected', 'App has no share password')
+  const token = await signClaims(tokenSecret(env), { purpose: 'share', slug, passwordVersion: app.password_version }, 365 * 86400)
+  return json({ token })
 }
 
 export async function promote(env: Env, slug: string, versionId: string): Promise<Response> {

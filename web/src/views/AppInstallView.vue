@@ -8,7 +8,6 @@ import QrPass from '../components/QrPass.vue'
 import StatusNotice from '../components/StatusNotice.vue'
 import { useAppAccent } from '../composables/useAppAccent'
 import { useRetryCountdown } from '../composables/useRetryCountdown'
-import { useProjectBrand } from '../composables/useProjectBrand'
 import type { AccessResponse, Platform, PublicApp, PublicAppResponse } from '../types'
 
 const route = useRoute()
@@ -26,8 +25,8 @@ const passwordVisible = ref(false)
 const passwordError = ref('')
 const notesExpanded = ref(false)
 const pageUrl = window.location.href
+const shareToken = new URLSearchParams(window.location.hash.slice(1)).get('access') || ''
 const retry = useRetryCountdown()
-const { projectName } = useProjectBrand()
 
 function devicePlatform(): Platform | undefined {
   const ua = navigator.userAgent
@@ -71,8 +70,12 @@ const mismatchMessage = computed(() => {
   if (app.value.platform === 'android' && mobileApple) return '这是 Android 安装包，请使用 Android 手机打开。'
   return ''
 })
-watch([app, projectName], ([currentApp, currentProjectName]) => {
-  if (currentApp) document.title = `${currentApp.name} · ${currentProjectName}`
+watch([app, version], ([currentApp, currentVersion]) => {
+  if (currentApp) {
+    const label = currentVersion?.buildNumber && !currentVersion.versionName.endsWith(`.${currentVersion.buildNumber}`)
+      ? `${currentVersion.versionName}.${currentVersion.buildNumber}` : currentVersion?.versionName
+    document.title = label ? `${currentApp.name}（${label}）` : currentApp.name
+  }
 })
 
 async function load() {
@@ -83,7 +86,15 @@ async function load() {
   access.value = null
   try {
     data.value = await api.getApp(slug.value, devicePlatform())
-    if (!data.value.app.passwordProtected) access.value = await api.access(slug.value, '', data.value.app.platform)
+    if (!data.value.app.passwordProtected || shareToken) {
+      try {
+        access.value = await api.access(slug.value, '', data.value.app.platform, shareToken)
+        if (access.value.releaseNotes) data.value.version.releaseNotes = access.value.releaseNotes
+      } catch (error) {
+        if (shareToken && error instanceof ApiError && error.code === 'invalid_share_link') passwordError.value = '分享链接已失效，请联系分享者获取新链接或输入安装密码。'
+        else throw error
+      }
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return router.replace('/404')
     if (error instanceof ApiError && error.code === 'no_current_version' && error.app) {
@@ -118,7 +129,7 @@ async function install() {
   submitting.value = true
   pageError.value = ''
   try {
-    access.value = await api.access(slug.value, password.value, app.value?.platform)
+    access.value = await api.access(slug.value, password.value, app.value?.platform, password.value ? '' : shareToken)
   } catch (error) {
     access.value = null
     if (error instanceof ApiError && error.code === 'invalid_password') passwordError.value = '安装密码已变更，请重新验证。'
@@ -143,8 +154,8 @@ async function selectPlatform(platform: Platform) {
   access.value = null
   pageError.value = ''
   passwordError.value = ''
-  if (!release.app.passwordProtected) {
-    try { access.value = await api.access(slug.value, '', platform) }
+  if (!release.app.passwordProtected || shareToken) {
+    try { access.value = await api.access(slug.value, '', platform, shareToken) }
     catch { pageError.value = '暂时无法生成安装链接，请稍后重试。' }
   }
 }

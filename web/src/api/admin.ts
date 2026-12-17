@@ -27,4 +27,5 @@ export const adminAPI = {
   deleteApp: (slug: string) => request(`/api/admin/apps/${slug}`, { method: 'DELETE' }),
   restoreApp: (slug: string) => request(`/api/admin/apps/${slug}/restore`, { method: 'POST' }),
   password: (slug: string, password: string) => request(`/api/admin/apps/${slug}/password`, { method: 'PUT', body: JSON.stringify({ password }) }),
+  share: (slug: string) => request<{ token: string }>(`/api/admin/apps/${slug}/share`, { method: 'POST' }),
 }

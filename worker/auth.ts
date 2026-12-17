@@ -37,8 +37,10 @@ export async function hashPassword(password: string): Promise<string> {
   if (password.length < 8 || password.length > 256) throw new Error('password must contain 8 to 256 characters')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 }, key, 256)
-  return `pbkdf2-sha256$600000$${b64(salt)}$${b64(new Uint8Array(bits))}`
+  // Cloudflare Workers caps each PBKDF2 operation at 100,000 iterations.
+  const iterations = 100_000
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256)
+  return `pbkdf2-sha256$${iterations}$${b64(salt)}$${b64(new Uint8Array(bits))}`
 }
 
 export async function verifyPassword(password: string, encoded: string | null): Promise<boolean> {
